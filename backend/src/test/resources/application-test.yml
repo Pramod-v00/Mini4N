@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+
+minigame:
+  jwt:
+    secret: test-secret-key-at-least-32-characters-long-for-hmac
+  test:
+    disable-rate-limits: true
+  match:
+    hide-countdown-seconds: 1
+    seeker-selection-seconds: 30
+  gameplay:
+    heartbeat-timeout-seconds: 60
+    tag-range-meters: 2.5
+    push-range-meters: 1.5
+    push-cooldown-seconds: 1
+    tag-rate-per-second: 10
+    push-rate-per-minute: 30

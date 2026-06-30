@@ -1,0 +1,40 @@
+spring:
+  application:
+    name: minigame-platform
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+
+minigame:
+  jwt:
+    secret: ${JWT_SECRET:change-me-in-production-use-at-least-32-characters-long}
+    access-token-minutes: 15
+    refresh-token-days: 7
+  room:
+    code-length: 6
+    reconnect-grace-seconds: 60
+    max-players-default: 4
+  match:
+    hide-countdown-seconds: 30
+    seeker-selection-seconds: 15
+  gameplay:
+    heartbeat-timeout-seconds: 15
+    tag-range-meters: 2.5
+    push-range-meters: 1.5
+    push-cooldown-seconds: 2
+    tag-rate-per-second: 5
+    push-rate-per-minute: 10
+  cors:
+    allowed-origins: "*"
