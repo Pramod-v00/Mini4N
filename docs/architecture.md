@@ -42,9 +42,11 @@ New games implement `GamePlugin` only — no edits to `room`, `lobby`, or `auth`
 |---------------------|-----------|---------|
 | `/app/room.{roomId}.chat` | Client → Server | Send chat |
 | `/app/room.{roomId}.ready` | Client → Server | Toggle ready |
-| `/topic/room.{roomId}.state` | Server → Clients | Full room snapshot |
-| `/topic/room.{roomId}.chat` | Server → Clients | Chat message |
-| `/user/queue/errors` | Server → Client | Structured errors |
+| `/topic/room.{roomId}.state` | Server → Clients | `ContractEnvelope` with `RoomStateSync` |
+| `/topic/room.{roomId}.chat` | Server → Clients | `ContractEnvelope` with `ChatMessage` |
+| `/topic/room.{roomId}.events` | Server → Clients | `ContractEnvelope` with event notifications |
+| `/topic/room.{roomId}.gameplay` | Server → Clients | Positions and push impulses |
+| `/user/queue/errors` | Server → Client | `ContractEnvelope` with `Error` |
 
 JWT is sent in STOMP `CONNECT` headers: `Authorization: Bearer <token>`.
 

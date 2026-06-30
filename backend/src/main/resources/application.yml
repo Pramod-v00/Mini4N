@@ -1,7 +1,8 @@
 spring:
   application:
     name: minigame-platform
-
+  profiles:
+    active: dev
   jpa:
     open-in-view: false
     hibernate:

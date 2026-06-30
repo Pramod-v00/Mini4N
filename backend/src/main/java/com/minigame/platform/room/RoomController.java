@@ -94,7 +94,16 @@ public class RoomController {
                                      @Valid @RequestBody TransferHostRequest request) {
         return roomService.transferHost(securityUtils.currentUserId(), roomId, request);
     }
+    @PostMapping("/{roomId}/ready")
+    public RoomResponse ready(@PathVariable Long roomId,
+                            @Valid @RequestBody ReadyRequest request) {
 
+        return lobbyService.setReady(
+                securityUtils.currentUserId(),
+                roomId,
+                request.ready()
+        );
+    }
     @PostMapping("/{roomId}/start")
     public RoomResponse start(@PathVariable Long roomId) {
         return lobbyService.startMatch(securityUtils.currentUserId(), roomId);

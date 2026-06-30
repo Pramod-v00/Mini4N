@@ -2,6 +2,8 @@
 
 Endpoint: `http://localhost:8080/ws` (SockJS enabled)
 
+> **Phase 4:** All server → client messages use the [ContractEnvelope](networking-contract.md). Parse `contractVersion`, `event`, `timestamp`, and `payload`.
+
 ## Connect
 
 Send JWT in the STOMP `CONNECT` frame:
@@ -25,17 +27,19 @@ On connect, the server registers the session in `ConnectionRegistry`. On disconn
 
 ## Server → Client (subscribe)
 
-| Topic | Payload | Purpose |
-|-------|---------|---------|
-| `/topic/room.{roomId}.state` | `RoomResponse` | Full room snapshot after any change |
-| `/topic/room.{roomId}.chat` | `ChatMessageDto` | Chat message broadcast |
-| `/topic/room.{roomId}.events` | `RoomEvent` | Lightweight event notifications |
-| `/topic/room.{roomId}.gameplay` | `RoomEvent` | Positions and push impulses |
-| `/user/queue/errors` | `{ "code", "message" }` | Per-user errors |
+Discover resolved topics: `GET /api/contracts/rooms/{roomId}/subscriptions`
+
+| Topic | Envelope `event` | Purpose |
+|-------|------------------|---------|
+| `/topic/room.{roomId}.state` | `RoomStateSync` | Full room snapshot |
+| `/topic/room.{roomId}.chat` | `ChatMessage` | Chat message broadcast |
+| `/topic/room.{roomId}.events` | see below | Lightweight notifications |
+| `/topic/room.{roomId}.gameplay` | `PlayerPosition`, `PlayerPushed` | Gameplay sync |
+| `/user/queue/errors` | `Error` | Per-user errors |
 
 ## Room events (`/topic/room.{roomId}.events`)
 
-Each event has shape `{ "event": "<Name>", "payload": <value> }`:
+Each message is a `ContractEnvelope`. The `event` field identifies the notification; `payload` shape:
 
 | Event | Payload | When |
 |-------|---------|------|

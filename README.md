@@ -51,7 +51,7 @@ See [client/unity/README.md](client/unity/README.md). Open Unity Hub, create/ope
 | 1 | Auth, rooms, lobby, chat, reconnect | Complete |
 | 2 | Hide & Seek design, maps, seeker selection | Complete |
 | 3 | Gameplay (tag, push, heartbeat) | Complete |
-| 4 | Full networking contracts | Planned |
+| 4 | Full networking contracts | Complete |
 | 5 | Security, performance, production | Planned |
 
 ## Documentation
@@ -61,5 +61,6 @@ See [client/unity/README.md](client/unity/README.md). Open Unity Hub, create/ope
 - [Database schema](docs/db-schema.md)
 - [Hide & Seek design](docs/hide-and-seek.md)
 - [Rate limits](docs/rate-limits.md)
+- [Networking contract](docs/api/networking-contract.md)
 - [REST API](docs/api/rest-api.md)
 - [WebSocket events](docs/api/websocket-events.md)

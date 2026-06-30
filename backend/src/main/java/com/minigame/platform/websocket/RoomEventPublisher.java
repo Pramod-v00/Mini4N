@@ -1,13 +1,15 @@
 package com.minigame.platform.websocket;
 
 import com.minigame.platform.chat.ChatService;
+import com.minigame.platform.contract.ContractEnvelope;
+import com.minigame.platform.contract.NetworkTopics;
 import com.minigame.platform.match.MatchState;
 import com.minigame.platform.room.dto.RoomResponse;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Broadcasts room and match events to STOMP subscribers.
+ * Broadcasts room and match events to STOMP subscribers using the versioned contract envelope.
  */
 @Component
 public class RoomEventPublisher {
@@ -19,113 +21,110 @@ public class RoomEventPublisher {
     }
 
     public void publishRoomState(Long roomId, RoomResponse state) {
-        messagingTemplate.convertAndSend(topic(roomId, "state"), state);
+        messagingTemplate.convertAndSend(
+                NetworkTopics.roomState(roomId),
+                ContractEnvelope.of("RoomStateSync", state));
     }
 
     public void publishChatMessage(Long roomId, ChatService.ChatMessageDto message) {
-        messagingTemplate.convertAndSend(topic(roomId, "chat"), message);
+        messagingTemplate.convertAndSend(
+                NetworkTopics.roomChat(roomId),
+                ContractEnvelope.of("ChatMessage", message));
     }
 
     public void publishPlayerJoined(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("PlayerJoined", userId));
+        publishEvent(roomId, "PlayerJoined", userId);
     }
 
     public void publishPlayerLeft(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("PlayerLeft", userId));
+        publishEvent(roomId, "PlayerLeft", userId);
     }
 
     public void publishPlayerReady(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("PlayerReady", userId));
+        publishEvent(roomId, "PlayerReady", userId);
     }
 
     public void publishPlayerUnready(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("PlayerUnready", userId));
+        publishEvent(roomId, "PlayerUnready", userId);
     }
 
     public void publishHostChanged(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("HostChanged", userId));
+        publishEvent(roomId, "HostChanged", userId);
     }
 
     public void publishGameChanged(Long roomId, String gameTypeId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("GameChanged", gameTypeId));
+        publishEvent(roomId, "GameChanged", gameTypeId);
     }
 
     public void publishMapChanged(Long roomId, String mapTypeId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("MapChanged", mapTypeId));
+        publishEvent(roomId, "MapChanged", mapTypeId);
     }
 
     public void publishMatchPreparing(Long roomId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("MatchPreparing", roomId));
+        publishEvent(roomId, "MatchPreparing", roomId);
     }
 
     public void publishMatchStarting(Long roomId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("MatchStarting", roomId));
+        publishEvent(roomId, "MatchStarting", roomId);
     }
 
     public void publishSeekerSelected(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("SeekerSelected", userId));
+        publishEvent(roomId, "SeekerSelected", userId);
     }
 
     public void publishMapLoaded(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("MapLoaded", userId));
+        publishEvent(roomId, "MapLoaded", userId);
     }
 
     public void publishMatchStateChanged(Long roomId, MatchState state, String reason) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"),
-                event("MatchStateChanged", new MatchStatePayload(state.name(), reason)));
+        publishEvent(roomId, "MatchStateChanged", new MatchStatePayload(state.name(), reason));
     }
 
     public void publishPlayerPosition(Long roomId, Long userId, com.minigame.platform.common.Vec3 position) {
-        messagingTemplate.convertAndSend(topic(roomId, "gameplay"),
-                event("PlayerPosition", new PositionPayload(userId, position.x(), position.y(), position.z())));
+        messagingTemplate.convertAndSend(
+                NetworkTopics.roomGameplay(roomId),
+                ContractEnvelope.of("PlayerPosition", new PositionPayload(userId, position.x(), position.y(), position.z())));
     }
 
     public void publishPlayerTagged(Long roomId, Long targetUserId, Long seekerUserId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"),
-                event("PlayerTagged", new TagPayload(targetUserId, seekerUserId)));
+        publishEvent(roomId, "PlayerTagged", new TagPayload(targetUserId, seekerUserId));
     }
 
     public void publishPlayerPushed(Long roomId, Long targetUserId, Long pusherUserId,
                                     com.minigame.platform.common.Vec3 impulse) {
-        messagingTemplate.convertAndSend(topic(roomId, "gameplay"),
-                event("PlayerPushed", new PushPayload(targetUserId, pusherUserId,
+        messagingTemplate.convertAndSend(
+                NetworkTopics.roomGameplay(roomId),
+                ContractEnvelope.of("PlayerPushed", new PushPayload(targetUserId, pusherUserId,
                         impulse.x(), impulse.y(), impulse.z())));
     }
 
     public void publishMatchFinished(Long roomId, Long winnerUserId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"),
-                event("MatchFinished", new MatchFinishedPayload(winnerUserId)));
+        publishEvent(roomId, "MatchFinished", new MatchFinishedPayload(winnerUserId));
     }
 
     public void publishPlayerDisconnected(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("PlayerDisconnected", userId));
+        publishEvent(roomId, "PlayerDisconnected", userId);
     }
 
     public void publishPlayerReconnected(Long roomId, Long userId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("PlayerReconnected", userId));
+        publishEvent(roomId, "PlayerReconnected", userId);
     }
 
     public void publishRoomDeleted(Long roomId) {
-        messagingTemplate.convertAndSend(topic(roomId, "events"), event("RoomDeleted", roomId));
+        publishEvent(roomId, "RoomDeleted", roomId);
     }
 
     public void sendError(Long userId, String code, String message) {
         messagingTemplate.convertAndSendToUser(
                 String.valueOf(userId),
-                "/queue/errors",
-                new ErrorPayload(code, message)
-        );
+                NetworkTopics.ERRORS_QUEUE,
+                ContractEnvelope.of("Error", new ErrorPayload(code, message)));
     }
 
-    private static String topic(Long roomId, String suffix) {
-        return "/topic/room." + roomId + "." + suffix;
-    }
-
-    private static RoomEvent event(String name, Object payload) {
-        return new RoomEvent(name, payload);
-    }
-
-    public record RoomEvent(String event, Object payload) {
+    private void publishEvent(Long roomId, String eventName, Object payload) {
+        messagingTemplate.convertAndSend(
+                NetworkTopics.roomEvents(roomId),
+                ContractEnvelope.of(eventName, payload));
     }
 
     public record ErrorPayload(String code, String message) {

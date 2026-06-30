@@ -21,6 +21,17 @@ The Unity project is not checked into this repo yet. Use this guide to create it
 WebSocket URL: `http://localhost:8080/ws`  
 JWT header on STOMP CONNECT: `Authorization: Bearer <accessToken>`
 
+## Unity contract stubs (Phase 4)
+
+C# types in `Scripts/Networking/Contracts/` mirror the server contract:
+
+- `ContractEnvelope<T>` — parse all inbound WebSocket messages
+- `NetworkTopics` — STOMP destinations
+- `ApiEndpoints` — REST paths
+- `NetworkContractVersion.Current` — must match server manifest
+
+Fetch manifest at startup: `GET /api/contracts`
+
 ## Map loading
 
 Never hardcode scene names in gameplay code. Build a lookup table from `GET /api/maps?gameTypeId=hide-and-seek` → load `sceneName` (e.g. `HideSeek_Village` for `hs-village-v1`).

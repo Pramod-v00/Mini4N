@@ -1,0 +1,105 @@
+{
+  "contractVersion": "1.0.0",
+  "transport": "STOMP over SockJS",
+  "endpoint": "/ws",
+  "connectHeaders": {
+    "Authorization": "Bearer <accessToken>"
+  },
+  "envelope": {
+    "description": "All server-to-client messages use ContractEnvelope",
+    "fields": {
+      "contractVersion": "string — must match manifest contractVersion",
+      "event": "string — message type name",
+      "timestamp": "ISO-8601 instant",
+      "payload": "event-specific object or scalar"
+    }
+  },
+  "clientDestinations": [
+    {
+      "pattern": "/app/room.{roomId}.chat",
+      "payload": { "message": "string" }
+    },
+    {
+      "pattern": "/app/room.{roomId}.ready",
+      "payload": { "ready": "boolean" }
+    },
+    {
+      "pattern": "/app/room.{roomId}.map-loaded",
+      "payload": null
+    },
+    {
+      "pattern": "/app/room.{roomId}.heartbeat",
+      "payload": { "x": "number", "y": "number", "z": "number" }
+    },
+    {
+      "pattern": "/app/room.{roomId}.tag",
+      "payload": { "targetUserId": "number", "x": "number", "y": "number", "z": "number" }
+    },
+    {
+      "pattern": "/app/room.{roomId}.push",
+      "payload": {
+        "targetUserId": "number",
+        "impulseX": "number",
+        "impulseY": "number",
+        "impulseZ": "number"
+      }
+    }
+  ],
+  "serverTopics": [
+    {
+      "pattern": "/topic/room.{roomId}.state",
+      "events": ["RoomStateSync"],
+      "payloadSchema": "RoomResponse"
+    },
+    {
+      "pattern": "/topic/room.{roomId}.chat",
+      "events": ["ChatMessage"],
+      "payloadSchema": "ChatMessageDto"
+    },
+    {
+      "pattern": "/topic/room.{roomId}.events",
+      "events": [
+        "PlayerJoined",
+        "PlayerLeft",
+        "PlayerReady",
+        "PlayerUnready",
+        "HostChanged",
+        "GameChanged",
+        "MapChanged",
+        "MatchPreparing",
+        "MatchStarting",
+        "SeekerSelected",
+        "MapLoaded",
+        "MatchStateChanged",
+        "PlayerTagged",
+        "MatchFinished",
+        "PlayerDisconnected",
+        "PlayerReconnected",
+        "RoomDeleted"
+      ]
+    },
+    {
+      "pattern": "/topic/room.{roomId}.gameplay",
+      "events": ["PlayerPosition", "PlayerPushed"]
+    },
+    {
+      "pattern": "/user/queue/errors",
+      "events": ["Error"],
+      "payloadSchema": { "code": "string", "message": "string" }
+    }
+  ],
+  "eventPayloads": {
+    "MatchStateChanged": { "state": "string", "reason": "string" },
+    "PlayerTagged": { "targetUserId": "number", "seekerUserId": "number" },
+    "PlayerPushed": {
+      "targetUserId": "number",
+      "pusherUserId": "number",
+      "impulseX": "number",
+      "impulseY": "number",
+      "impulseZ": "number"
+    },
+    "PlayerPosition": { "userId": "number", "x": "number", "y": "number", "z": "number" },
+    "MatchFinished": { "winnerUserId": "number|null" },
+    "Error": { "code": "string", "message": "string" }
+  }
+}
