@@ -8,11 +8,24 @@ namespace Utilities
     {
         private static MainThreadDispatcher instance;
         private static readonly Queue<Action> actionQueue = new Queue<Action>();
+        private static readonly List<Action> executionList = new List<Action>();
         private static readonly object queueLock = new object();
+        private static readonly int mainThreadId;
 
-        public static MainThreadDispatcher Instance
+        static MainThreadDispatcher()
         {
-            get
+            mainThreadId = System.Threading.Thread.CurrentThread.ManagedThreadId;
+        }
+
+        public static bool IsMainThread()
+        {
+            return System.Threading.Thread.CurrentThread.ManagedThreadId == mainThreadId;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void InitializeOnLoad()
+        {
+            lock (queueLock)
             {
                 if (instance == null)
                 {
@@ -24,20 +37,51 @@ namespace Utilities
                         DontDestroyOnLoad(go);
                     }
                 }
+            }
+        }
+
+        public static MainThreadDispatcher Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    if (!IsMainThread())
+                    {
+                        throw new InvalidOperationException("[MainThreadDispatcher] Instance accessed from background thread before initialization on main thread!");
+                    }
+
+                    lock (queueLock)
+                    {
+                        if (instance == null)
+                        {
+                            instance = FindFirstObjectByType<MainThreadDispatcher>();
+                            if (instance == null)
+                            {
+                                GameObject go = new GameObject("MainThreadDispatcher");
+                                instance = go.AddComponent<MainThreadDispatcher>();
+                                DontDestroyOnLoad(go);
+                            }
+                        }
+                    }
+                }
                 return instance;
             }
         }
 
         private void Awake()
         {
-            if (instance == null)
+            lock (queueLock)
             {
-                instance = this;
-                DontDestroyOnLoad(gameObject);
-            }
-            else if (instance != this)
-            {
-                Destroy(gameObject);
+                if (instance == null)
+                {
+                    instance = this;
+                    DontDestroyOnLoad(gameObject);
+                }
+                else if (instance != this)
+                {
+                    Destroy(gameObject);
+                }
             }
         }
 
@@ -53,24 +97,26 @@ namespace Utilities
 
         private void Update()
         {
-            List<Action> localQueue = null;
-
+            executionList.Clear();
             lock (queueLock)
             {
                 if (actionQueue.Count > 0)
                 {
-                    localQueue = new List<Action>(actionQueue);
-                    actionQueue.Clear();
+                    while (actionQueue.Count > 0)
+                    {
+                        executionList.Add(actionQueue.Dequeue());
+                    }
                 }
             }
 
-            if (localQueue != null)
+            int count = executionList.Count;
+            if (count > 0)
             {
-                foreach (var action in localQueue)
+                for (int i = 0; i < count; i++)
                 {
                     try
                     {
-                        action?.Invoke();
+                        executionList[i]?.Invoke();
                     }
                     catch (Exception ex)
                     {

@@ -8,10 +8,17 @@ using MinigamePlatform.Networking;
 using MinigamePlatform.Authentication;
 using MinigamePlatform.Lobby.DTOs;
 using MinigamePlatform.Lobby.Events;
+using MinigamePlatform.Gameplay.DTOs;
 using MinigamePlatform.Networking.Contracts;
 
 namespace MinigamePlatform.Lobby
 {
+    /// <summary>
+    /// High-level lobby operations: create/join/leave rooms, toggle ready,
+    /// select game and map, kick players, start matches, and reconnect.
+    ///
+    /// Subscribes to EventBus to keep currentRoom in sync with server-driven state changes.
+    /// </summary>
     public class LobbyService
     {
         private readonly ApiClient apiClient;
@@ -32,11 +39,36 @@ namespace MinigamePlatform.Lobby
             this.authService = authService;
             this.eventBus = eventBus;
 
-            // Listen to server-driven room state changes from EventBus (routed by StompClient)
+            // Listen to server-driven room state changes
             this.eventBus.Subscribe<RoomStateUpdatedEvent>(HandleRoomStateUpdated);
             this.eventBus.Subscribe<RoomDeletedEvent>(HandleRoomDeleted);
             this.eventBus.Subscribe<PlayerLeftEvent>(HandlePlayerLeft);
         }
+
+        // ── Room & Metadata Query API ─────────────────────────────────────────
+
+        public async Task<List<RoomResponse>> GetPublicRoomsAsync(CancellationToken cancellationToken = default)
+        {
+            string token = authService.AccessToken;
+            return await apiClient.GetAsync<List<RoomResponse>>(ApiEndpoints.RoomsPublic, token, cancellationToken);
+        }
+
+        public async Task<List<GameResponse>> GetGamesAsync(CancellationToken cancellationToken = default)
+        {
+            string token = authService.AccessToken;
+            return await apiClient.GetAsync<List<GameResponse>>(ApiEndpoints.Games, token, cancellationToken);
+        }
+
+        public async Task<List<MapResponse>> GetMapsAsync(string gameTypeId = null, CancellationToken cancellationToken = default)
+        {
+            string token = authService.AccessToken;
+            string endpoint = string.IsNullOrEmpty(gameTypeId)
+                ? ApiEndpoints.Maps
+                : $"{ApiEndpoints.Maps}?gameTypeId={gameTypeId}";
+            return await apiClient.GetAsync<List<MapResponse>>(endpoint, token, cancellationToken);
+        }
+
+        // ── Room Management ───────────────────────────────────────────────────
 
         public async Task CreateRoomAsync(CreateRoomRequest request, CancellationToken cancellationToken = default)
         {
@@ -77,30 +109,57 @@ namespace MinigamePlatform.Lobby
             {
                 string token = authService.AccessToken;
                 string endpoint = $"{ApiEndpoints.Rooms}/{currentRoom.Id}/leave";
+                // Result is ignored — cleanup always happens in finally
                 await apiClient.PostAsync<RoomResponse>(endpoint, null, token, cancellationToken);
             }
             catch (ApiException ex)
             {
-                Debug.LogWarning($"[LobbyService] Leave room API call failed (we will still clean up locally): {ex.Message}");
+                Debug.LogWarning($"[LobbyService] Leave room API call failed (local cleanup will proceed): {ex.Message}");
             }
             finally
             {
-                await CleanUpRoomSessionAsync(cancellationToken);
+                await CleanUpRoomSessionAsync(CancellationToken.None);
             }
         }
 
+        /// <summary>
+        /// Toggles ready state via STOMP WebSocket.
+        /// Uses typed ReadyPayload to guarantee camelCase JSON serialization.
+        /// The REST alternative (POST /api/rooms/{id}/ready) is available via ToggleReadyRestAsync.
+        /// </summary>
         public async Task ToggleReadyAsync(bool ready, CancellationToken cancellationToken = default)
         {
             if (currentRoom == null) return;
 
             try
             {
-                // Toggle ready status via STOMP /app/room.{id}.ready payload
                 string readyTopic = NetworkTopics.AppReady(currentRoom.Id);
-                var payload = new { ready = ready };
+                // Use typed DTO — anonymous objects serialize as PascalCase by default
+                var payload = new ReadyPayload { Ready = ready };
                 await stompClient.SendAsync(readyTopic, payload, cancellationToken);
             }
             catch (Exception ex)
+            {
+                eventBus.Publish(new LobbyErrorEvent("READY_FAILED", ex.Message));
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// REST alternative for toggling ready status (e.g. when WebSocket is unavailable).
+        /// </summary>
+        public async Task ToggleReadyRestAsync(bool ready, CancellationToken cancellationToken = default)
+        {
+            if (currentRoom == null) return;
+
+            try
+            {
+                string token = authService.AccessToken;
+                string endpoint = $"{ApiEndpoints.Rooms}/{currentRoom.Id}/ready";
+                var payload = new ReadyPayload { Ready = ready };
+                currentRoom = await apiClient.PostAsync<RoomResponse>(endpoint, payload, token, cancellationToken);
+            }
+            catch (ApiException ex)
             {
                 eventBus.Publish(new LobbyErrorEvent("READY_FAILED", ex.Message));
                 throw;
@@ -168,6 +227,7 @@ namespace MinigamePlatform.Lobby
             {
                 string token = authService.AccessToken;
                 string endpoint = $"{ApiEndpoints.Rooms}/{currentRoom.Id}/transfer-host";
+                // newHostUserId matches backend field name (fixed in TransferHostRequest DTO)
                 var request = new TransferHostRequest { NewHostUserId = targetUserId };
                 currentRoom = await apiClient.PostAsync<RoomResponse>(endpoint, request, token, cancellationToken);
             }
@@ -203,6 +263,7 @@ namespace MinigamePlatform.Lobby
             {
                 string token = authService.AccessToken;
                 string endpoint = ApiEndpoints.RoomSeeker(currentRoom.Id);
+                // userId can be null — backend picks randomly if omitted
                 var request = new SelectSeekerRequest { UserId = userId };
                 currentRoom = await apiClient.PostAsync<RoomResponse>(endpoint, request, token, cancellationToken);
             }
@@ -219,7 +280,7 @@ namespace MinigamePlatform.Lobby
 
             try
             {
-                // Can be sent via REST or WS. Let's send via STOMP mapping
+                // Send via STOMP (no payload needed — server uses authenticated user identity)
                 string topic = NetworkTopics.AppMapLoaded(currentRoom.Id);
                 await stompClient.SendAsync(topic, null, cancellationToken);
             }
@@ -256,7 +317,7 @@ namespace MinigamePlatform.Lobby
                 string token = authService.AccessToken;
                 string endpoint = ApiEndpoints.RoomReconnect(currentRoom.Id);
                 currentRoom = await apiClient.PostAsync<RoomResponse>(endpoint, null, token, cancellationToken);
-                Debug.Log("[LobbyService] Reconnect to room API succeeded.");
+                Debug.Log($"[LobbyService] Reconnect succeeded for room {currentRoom.RoomCode}.");
             }
             catch (ApiException ex)
             {
@@ -265,28 +326,28 @@ namespace MinigamePlatform.Lobby
             }
         }
 
+        // ── Internal Helpers ──────────────────────────────────────────────────
+
         private async Task EnterRoomAndSubscribeAsync(RoomResponse room, CancellationToken cancellationToken)
         {
             currentRoom = room;
 
-            // 1. Fetch resolved topics from server
+            // Fetch the server-resolved subscription topic list for this room
             string subEndpoint = ApiEndpoints.RoomSubscriptions(room.Id);
             string token = authService.AccessToken;
             List<string> topics = await apiClient.GetAsync<List<string>>(subEndpoint, token, cancellationToken);
 
-            // 2. Subscribe to each topic
             foreach (string topic in topics)
             {
                 await stompClient.SubscribeAsync(topic, cancellationToken);
                 subscribedTopics.Add(topic);
             }
 
-            Debug.Log($"[LobbyService] Joined room {room.RoomCode} and subscribed to {topics.Count} topics.");
+            Debug.Log($"[LobbyService] Entered room '{room.RoomCode}' and subscribed to {topics.Count} topics.");
         }
 
         private async Task CleanUpRoomSessionAsync(CancellationToken cancellationToken)
         {
-            // Unsubscribe all active room topics
             foreach (string topic in subscribedTopics)
             {
                 try
@@ -295,12 +356,17 @@ namespace MinigamePlatform.Lobby
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"[LobbyService] Unsubscribe error for topic {topic}: {ex.Message}");
+                    Debug.LogWarning($"[LobbyService] Unsubscribe failed for topic '{topic}': {ex.Message}");
                 }
             }
+
             subscribedTopics.Clear();
             currentRoom = null;
+
+            Debug.Log("[LobbyService] Room session cleaned up.");
         }
+
+        // ── EventBus Handlers (Main Thread) ───────────────────────────────────
 
         private void HandleRoomStateUpdated(RoomStateUpdatedEvent evt)
         {
@@ -320,10 +386,13 @@ namespace MinigamePlatform.Lobby
 
         private void HandlePlayerLeft(PlayerLeftEvent evt)
         {
-            // If the kicked/left player is our local user, clean up room session
-            if (currentRoom != null && currentRoom.Id == evt.RoomId && authService.CurrentProfile != null && evt.UserId == authService.CurrentProfile.Id)
+            // If the kicked/left player is the local user, clean up the room session
+            if (currentRoom != null &&
+                currentRoom.Id == evt.RoomId &&
+                authService.CurrentProfile != null &&
+                evt.UserId == authService.CurrentProfile.Id)
             {
-                Debug.Log("[LobbyService] You were kicked or left the room.");
+                Debug.Log("[LobbyService] Local player left or was kicked from the room.");
                 _ = CleanUpRoomSessionAsync(CancellationToken.None);
             }
         }

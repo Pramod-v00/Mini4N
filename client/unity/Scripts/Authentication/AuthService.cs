@@ -92,7 +92,7 @@ namespace MinigamePlatform.Authentication
             try
             {
                 // Verify credentials by fetching current user profile
-                currentProfile = await apiClient.GetAsync<UserProfileResponse>("/api/users/me", currentAccessToken, cancellationToken);
+                currentProfile = await apiClient.GetAsync<UserProfileResponse>(ApiEndpoints.UserMe, currentAccessToken, cancellationToken);
                 
                 StartProactiveRefresh(14 * 60); // Refresh accessor in 14 minutes
                 eventBus.Publish(new UserLoggedInEvent(currentProfile, currentAccessToken));
@@ -108,7 +108,7 @@ namespace MinigamePlatform.Authentication
                 {
                     try
                     {
-                        currentProfile = await apiClient.GetAsync<UserProfileResponse>("/api/users/me", token, cancellationToken);
+                        currentProfile = await apiClient.GetAsync<UserProfileResponse>(ApiEndpoints.UserMe, token, cancellationToken);
                         eventBus.Publish(new UserLoggedInEvent(currentProfile, token));
                         return true;
                     }
@@ -142,13 +142,31 @@ namespace MinigamePlatform.Authentication
             tokenStorage.SaveTokens(currentAccessToken, currentRefreshToken);
 
             // Load user profile
-            currentProfile = await apiClient.GetAsync<UserProfileResponse>("/api/users/me", currentAccessToken, cancellationToken);
+            currentProfile = await apiClient.GetAsync<UserProfileResponse>(ApiEndpoints.UserMe, currentAccessToken, cancellationToken);
 
             StartProactiveRefresh(tokens.AccessTokenExpiresInSeconds - 60);
             eventBus.Publish(new UserLoggedInEvent(currentProfile, currentAccessToken));
         }
 
         private Task<string> RefreshTokenOnDemandAsync()
+        {
+            if (!MainThreadDispatcher.IsMainThread())
+            {
+                var tcs = new TaskCompletionSource<string>();
+                MainThreadDispatcher.RunOnMainThread(() =>
+                {
+                    RefreshTokenOnDemandInternalAsync().ContinueWith(t =>
+                    {
+                        if (t.IsFaulted) tcs.SetException(t.Exception?.InnerException ?? t.Exception);
+                        else tcs.SetResult(t.Result);
+                    });
+                });
+                return tcs.Task;
+            }
+            return RefreshTokenOnDemandInternalAsync();
+        }
+
+        private Task<string> RefreshTokenOnDemandInternalAsync()
         {
             lock (refreshLock)
             {
@@ -208,7 +226,7 @@ namespace MinigamePlatform.Authentication
         {
             StopProactiveRefresh();
             proactiveRefreshCts = new CancellationTokenSource();
-            _ = Task.Run(() => ProactiveRefreshLoop(delaySeconds, proactiveRefreshCts.Token));
+            ProactiveRefreshLoop(delaySeconds, proactiveRefreshCts.Token).Forget();
         }
 
         private void StopProactiveRefresh()

@@ -53,18 +53,31 @@ namespace MinigamePlatform.Networking
             List<StompFrame> frames = new List<StompFrame>();
             if (string.IsNullOrEmpty(rawData)) return frames;
 
-            // Split by the null character which terminates each STOMP frame
-            string[] rawFrames = rawData.Split(new[] { '\0' }, StringSplitOptions.RemoveEmptyEntries);
+            int index = 0;
+            int length = rawData.Length;
 
-            foreach (string rawFrame in rawFrames)
+            while (index < length)
             {
-                if (string.IsNullOrWhiteSpace(rawFrame)) continue;
-
-                StompFrame frame = ParseSingleFrame(rawFrame);
-                if (frame != null)
+                int nullIndex = rawData.IndexOf('\0', index);
+                if (nullIndex == -1)
                 {
-                    frames.Add(frame);
+                    string lastFrame = rawData.Substring(index);
+                    if (!string.IsNullOrWhiteSpace(lastFrame))
+                    {
+                        StompFrame frame = ParseSingleFrame(lastFrame);
+                        if (frame != null) frames.Add(frame);
+                    }
+                    break;
                 }
+
+                string frameStr = rawData.Substring(index, nullIndex - index);
+                if (!string.IsNullOrWhiteSpace(frameStr))
+                {
+                    StompFrame frame = ParseSingleFrame(frameStr);
+                    if (frame != null) frames.Add(frame);
+                }
+
+                index = nullIndex + 1;
             }
 
             return frames;
@@ -72,66 +85,84 @@ namespace MinigamePlatform.Networking
 
         private static StompFrame ParseSingleFrame(string rawFrame)
         {
-            // Normalize line endings
-            string normalized = rawFrame.Replace("\r\n", "\n");
-            
-            // Read lines
-            string[] lines = normalized.Split('\n');
-            if (lines.Length == 0) return null;
+            if (string.IsNullOrWhiteSpace(rawFrame)) return null;
 
-            int lineIndex = 0;
-            // Find command (skip leading newlines if any)
-            string command = "";
-            while (lineIndex < lines.Length)
+            int index = 0;
+            int length = rawFrame.Length;
+
+            // Skip any leading whitespace/newlines
+            while (index < length && char.IsWhiteSpace(rawFrame[index]))
             {
-                string line = lines[lineIndex].Trim();
-                if (!string.IsNullOrEmpty(line))
-                {
-                    command = line;
-                    lineIndex++;
-                    break;
-                }
-                lineIndex++;
+                index++;
             }
 
+            if (index >= length) return null;
+
+            // Read Command
+            int cmdStart = index;
+            while (index < length && rawFrame[index] != '\n' && rawFrame[index] != '\r')
+            {
+                index++;
+            }
+
+            string command = rawFrame.Substring(cmdStart, index - cmdStart).Trim();
             if (string.IsNullOrEmpty(command)) return null;
 
             StompFrame frame = new StompFrame(command);
 
-            // Read headers
-            while (lineIndex < lines.Length)
+            // Skip newline character(s)
+            if (index < length && rawFrame[index] == '\r') index++;
+            if (index < length && rawFrame[index] == '\n') index++;
+
+            // Read Headers
+            while (index < length)
             {
-                string line = lines[lineIndex];
-                if (string.IsNullOrEmpty(line))
+                // Check if we hit an empty line (end of headers)
+                if (index < length && rawFrame[index] == '\n')
                 {
-                    // Empty line marks end of headers
-                    lineIndex++;
+                    index++;
+                    break;
+                }
+                if (index + 1 < length && rawFrame[index] == '\r' && rawFrame[index + 1] == '\n')
+                {
+                    index += 2;
                     break;
                 }
 
-                int colonIndex = line.IndexOf(':');
-                if (colonIndex > 0)
+                // Read line
+                int lineStart = index;
+                while (index < length && rawFrame[index] != '\n' && rawFrame[index] != '\r')
                 {
-                    string key = line.Substring(0, colonIndex).Trim();
-                    string value = line.Substring(colonIndex + 1).Trim();
-                    frame.SetHeader(key, value);
+                    index++;
                 }
-                lineIndex++;
-            }
 
-            // Read body
-            if (lineIndex < lines.Length)
-            {
-                StringBuilder bodyBuilder = new StringBuilder();
-                for (int i = lineIndex; i < lines.Length; i++)
+                int lineEnd = index;
+                // Skip newline
+                if (index < length && rawFrame[index] == '\r') index++;
+                if (index < length && rawFrame[index] == '\n') index++;
+
+                int colonIndex = -1;
+                for (int i = lineStart; i < lineEnd; i++)
                 {
-                    bodyBuilder.Append(lines[i]);
-                    if (i < lines.Length - 1)
+                    if (rawFrame[i] == ':')
                     {
-                        bodyBuilder.Append('\n');
+                        colonIndex = i;
+                        break;
                     }
                 }
-                frame.Body = bodyBuilder.ToString().TrimEnd('\n');
+
+                if (colonIndex > 0)
+                {
+                    string key = rawFrame.Substring(lineStart, colonIndex - lineStart).Trim();
+                    string value = rawFrame.Substring(colonIndex + 1, lineEnd - colonIndex - 1).Trim();
+                    frame.SetHeader(key, value);
+                }
+            }
+
+            // Read Body
+            if (index < length)
+            {
+                frame.Body = rawFrame.Substring(index).TrimEnd('\n', '\r', '\0');
             }
 
             return frame;

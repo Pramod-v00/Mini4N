@@ -12,8 +12,11 @@ namespace MinigamePlatform.Networking.Contracts
         public const string AuthLogin = "/api/auth/login";
         public const string AuthRefresh = "/api/auth/refresh";
 
+        public const string UserMe = "/api/users/me";
+
         public const string Rooms = "/api/rooms";
         public const string RoomsJoin = "/api/rooms/join";
+        public const string RoomsPublic = "/api/rooms/public";
         public const string Games = "/api/games";
         public const string Maps = "/api/maps";
 
@@ -25,5 +28,9 @@ namespace MinigamePlatform.Networking.Contracts
         public static string GameplayHeartbeat(long roomId) => $"/api/rooms/{roomId}/gameplay/heartbeat";
         public static string GameplayTag(long roomId) => $"/api/rooms/{roomId}/gameplay/tag";
         public static string GameplayPush(long roomId) => $"/api/rooms/{roomId}/gameplay/push";
+
+        public static string RoomHeartbeatStomp(long roomId) => $"/app/room.{roomId}.heartbeat";
+        public static string RoomTagStomp(long roomId) => $"/app/room.{roomId}.tag";
+        public static string RoomPushStomp(long roomId) => $"/app/room.{roomId}.push";
     }
 }

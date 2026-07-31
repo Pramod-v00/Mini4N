@@ -80,7 +80,7 @@ namespace MinigamePlatform.Lobby.DTOs
     [Serializable]
     public class TransferHostRequest
     {
-        [JsonProperty("targetUserId")]
+        [JsonProperty("newHostUserId")]
         public long NewHostUserId { get; set; }
     }
 
@@ -185,18 +185,68 @@ namespace MinigamePlatform.Lobby.DTOs
         public long? SeekerUserId { get; set; }
 
         [JsonProperty("seekerSelectionDeadline")]
-        public string SeekerSelectionDeadline { get; set; }
+        public DateTimeOffset? SeekerSelectionDeadline { get; set; }
 
         [JsonProperty("hideCountdownEndsAt")]
-        public string HideCountdownEndsAt { get; set; }
+        public DateTimeOffset? HideCountdownEndsAt { get; set; }
 
         [JsonProperty("matchStartedAt")]
-        public string MatchStartedAt { get; set; }
+        public DateTimeOffset? MatchStartedAt { get; set; }
 
         [JsonProperty("settingsJson")]
         public string SettingsJson { get; set; }
 
         [JsonProperty("players")]
         public List<RoomPlayerResponse> Players { get; set; }
+    }
+
+    [Serializable]
+    public class GameResponse
+    {
+        [JsonProperty("gameTypeId")]
+        public string GameTypeId { get; set; }
+
+        [JsonProperty("name")]
+        public string Name { get; set; }
+
+        [JsonProperty("minPlayers")]
+        public int MinPlayers { get; set; }
+
+        [JsonProperty("maxPlayers")]
+        public int MaxPlayers { get; set; }
+
+        [JsonProperty("description")]
+        public string Description { get; set; }
+    }
+
+    [Serializable]
+    public class MapResponse
+    {
+        [JsonProperty("mapTypeId")]
+        public string MapTypeId { get; set; }
+
+        [JsonProperty("name")]
+        public string Name { get; set; }
+
+        [JsonProperty("version")]
+        public string Version { get; set; }
+
+        [JsonProperty("gameTypeId")]
+        public string GameTypeId { get; set; }
+
+        [JsonProperty("maxPlayers")]
+        public int MaxPlayers { get; set; }
+
+        [JsonProperty("spawnPointCount")]
+        public int SpawnPointCount { get; set; }
+
+        [JsonProperty("sceneName")]
+        public string SceneName { get; set; }
+
+        [JsonProperty("assetVersion")]
+        public string AssetVersion { get; set; }
+
+        [JsonProperty("description")]
+        public string Description { get; set; }
     }
 }
